@@ -21,6 +21,56 @@
   </style>
 </head>
 <body>
-  <iframe src="https://script.google.com/macros/s/AKfycbxQxri3qG5th474q0EqUcKECWWEH8pfmGz9Rn-HthhV8rPBZXD6b1gyzVaI08XM11AwhQ/exec" title="WTG Bookings" allow="clipboard-write" credentialless></iframe>
+  <!-- "credentialless" loads the app like a private window, so phones with several
+       Google accounts don't get "Sorry, the file cannot be opened". -->
+  <iframe id="app" src="https://script.google.com/macros/s/AKfycbxQxri3qG5th474q0EqUcKECWWEH8pfmGz9Rn-HthhV8rPBZXD6b1gyzVaI08XM11AwhQ/exec" title="WTG Bookings" allow="clipboard-write" credentialless></iframe>
+
+  <script>
+    // Keeps the app's PIN and settings on this phone, because the app itself
+    // cannot remember anything inside a "credentialless" frame.
+    (function () {
+      var KEYS = ['wtgpin', 'wtgtheme', 'wtgstart'];                    // the only things stored
+      var APP_ORIGIN = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/; // where the app runs
+      var frame = document.getElementById('app');
+
+      // True only if the message came from inside our own app frame.
+      function fromOurFrame(source) {
+        var w = source;
+        for (var i = 0; i < 5 && w; i++) {
+          if (w === frame.contentWindow) return true;
+          if (w === window) return false;
+          w = w.parent;
+        }
+        return false;
+      }
+
+      function readAll() {
+        var d = {};
+        KEYS.forEach(function (k) {
+          try {
+            var v = localStorage.getItem(k);
+            if (v !== null) d[k] = v;
+          } catch (e) {}
+        });
+        return d;
+      }
+
+      window.addEventListener('message', function (e) {
+        if (!APP_ORIGIN.test(e.origin) || !e.data || typeof e.data !== 'object') return;
+        if (!fromOurFrame(e.source)) return;
+
+        if (e.data.wtg === 'hello') {
+          // The app just opened: send it the saved PIN and settings.
+          e.source.postMessage({ wtg: 'store', data: readAll() }, e.origin);
+        } else if (e.data.wtg === 'set' && KEYS.indexOf(e.data.key) !== -1) {
+          // The app changed a setting: save it (an empty value forgets it).
+          try {
+            if (e.data.value === null || e.data.value === '') localStorage.removeItem(e.data.key);
+            else localStorage.setItem(e.data.key, String(e.data.value));
+          } catch (err) {}
+        }
+      });
+    })();
+  </script>
 </body>
 </html>
